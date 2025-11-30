@@ -1,4 +1,4 @@
-# MediClare : A Comprehensive Medical Jargons Simplifier App
+# MedExplain : A Comprehensive Medical Jargons Simplifier App
 
 ## Problem Description
 
@@ -6,7 +6,7 @@ In the field of healthcare, medical terminology and jargon can be highly complex
 
 ## Purpose of the Product
 
-The **MediClare- Medical Jargon Simplifier App** aims to address the challenges associated with complex medical language by providing a comprehensive solution for translating, explaining, and simplifying medical jargon. This product is designed to enhance accessibility to medical information, empower patients and caregivers with understandable health insights, and facilitate better communication between healthcare providers and their patients.
+The **MedExplain- Medical Jargon Simplifier App** aims to address the challenges associated with complex medical language by providing a comprehensive solution for translating, explaining, and simplifying medical jargon. This product is designed to enhance accessibility to medical information, empower patients and caregivers with understandable health insights, and facilitate better communication between healthcare providers and their patients.
 
 
 ## Key Functionalities
@@ -27,7 +27,7 @@ The **MediClare- Medical Jargon Simplifier App** aims to address the challenges 
 - **How It Works**: Upload your medical reports, and it generates concise summaries in simple terms.
 
 ## Demo video
-[![MedClare Demo](images/video_ss.png)](https://drive.google.com/file/d/1Xm7rhsxKsSrRii9Nhz_Qx_T0byiEKZue/view?usp=sharing)
+[![MedExplain Demo](images/video_ss.png)](https://drive.google.com/file/d/1Xm7rhsxKsSrRii9Nhz_Qx_T0byiEKZue/view?usp=sharing)
 
 ## Build it yourself
 
@@ -308,7 +308,7 @@ It uses the concept of Retrieval Augmented Generation(RAG).
 
 <br>
 
-## How MediClare maintains user-privacy
+## How MedExplain maintains user-privacy
 
 The main agenda here was to serve the application to the user. We used Flask here for rapid development but our ideal case scenario was a native mobile app. Here flask is idealized to be just a frontend wrapper and provide a easy functionality that we wanted to add. We are aligning towards a mobile app because
 
@@ -319,22 +319,22 @@ The main agenda here was to serve the application to the user. We used Flask her
 ## Application Overview
 
 <div align="center">
-    <img src="images/medclare_homepage.png" alt="MedClare Homepage" style="width:100%;">
-    <p><em>Figure 5: MedClare Homepage</em></p>
+    <img src="images/medclare_homepage.png" alt="MedExplain Homepage" style="width:100%;">
+    <p><em>Figure 5: MedExplain Homepage</em></p>
 </div>
 <div align="center">
-    <img src="images/medclare_report_page.png" alt="MedClare Report Page" style="width:100%;">
-    <p><em>Figure 6: MedClare Report Page</em></p>
+    <img src="images/medclare_report_page.png" alt="MedExplain Report Page" style="width:100%;">
+    <p><em>Figure 6: MedExplain Report Page</em></p>
 </div>
 <div align="center">
-    <img src="images/medclare_medical_term.png" alt="MedClare Medical Term" style="width:100%;">
-    <p><em>Figure 7: MedClare Medical Term</em></p>
+    <img src="images/medclare_medical_term.png" alt="MedExplain Medical Term" style="width:100%;">
+    <p><em>Figure 7: MedExplain Medical Term</em></p>
 </div>
 <div align="center">
-    <img src="images/medclare_chatbot.png" alt="MedClare Chatbot" style="width:100%;">
-    <p><em>Figure 8: MedClare Chatbot</em></p>
+    <img src="images/medclare_chatbot.png" alt="MedExplain Chatbot" style="width:100%;">
+    <p><em>Figure 8: MedExplain Chatbot</em></p>
 </div>
 <div align="center">
-    <img src="images/medclare_expert.png" alt="MedClare Expert" style="width:100%;">
-    <p><em>Figure 9: MedClare Expert</em></p>
+    <img src="images/medclare_expert.png" alt="MedExplain Expert" style="width:100%;">
+    <p><em>Figure 9: MedExplain Expert</em></p>
 </div>

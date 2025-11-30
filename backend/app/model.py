@@ -14,7 +14,7 @@ from langchain.memory import ConversationBufferMemory
 from langchain.chains import ConversationChain
 from langchain.chains import create_retrieval_chain
 from langchain.chains.combine_documents import create_stuff_documents_chain
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, AIMessage
 
 
 logger = Logger()
@@ -57,10 +57,17 @@ class Model:
     def generate_response(self, input_text: str):
         input_text = input_text
         inputs = self.tokenizer(input_text, return_tensors="pt", max_length=512, truncation=True)
-        outputs = self.model.generate(inputs.input_ids, max_length=1080, num_beams=4, early_stopping=True)
+        # Optimized for speed: use greedy decoding (num_beams=1) and reduce max_length
+        outputs = self.model.generate(
+            inputs.input_ids, 
+            max_length=512,  # Reduced from 1080 for faster generation
+            num_beams=1,  # Greedy decoding (faster than beam search)
+            do_sample=False,  # Deterministic, faster
+            early_stopping=True,
+            pad_token_id=self.tokenizer.pad_token_id or self.tokenizer.eos_token_id
+        )
         ret = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
-        logger.info(f"Response generated for input: {input_text}")
-        logger.info(f"Response: {ret}")
+        # Reduced logging for performance
         return ret
 
 class Chatbot:
@@ -75,24 +82,57 @@ class Chatbot:
         self.chunks_saved = False
         self.faiss_index_saved = False
         self._db = None
+        self._embeddings = None  # Cache embeddings
         self.memory = ConversationBufferMemory(memory_key="chat_history")
-        self.PROMPT_TEMPLATE = """You are a clinical bot that explains medical jargons in simple words. Answer the given questions based on your knowledge and given context.
-        {context}
-        You are allowed to rephrase the answer based on the context. Explain it so that the normal person can understand it.
+        # Shorter, more direct prompt for faster processing
+        self.PROMPT_TEMPLATE = """Explain medical terms simply. Use context if provided.
+        Context: {context}
         Question: {question}
-        """
+        Answer:"""
         self.PROMPT = PromptTemplate.from_template(self.PROMPT_TEMPLATE)
         self._qa_chain = None
         self.chat_history = []
+        # Cache RAG chain components for context-aware queries
+        self._history_aware_retriever = None
+        self._question_answer_chain = None
+        self._contextualize_q_prompt = None
+        self._qa_prompt = None
 
 
     @property
     def llm(self):
         if self._llm is None:
             logger.info("Loading LLM")
-            self._llm = Ollama(model=self.model_name)
-            logger.info("LLM loaded successfully")
+            # Aggressively optimize Ollama for 2-5 second responses
+            self._llm = Ollama(
+                model=self.model_name,
+                temperature=0.0,  # Minimum temperature for fastest, most deterministic responses
+                num_predict=150,  # Reduced from 256 for much faster generation
+                top_k=10,  # Further reduced for faster sampling
+                top_p=0.8,  # Reduced for speed
+                repeat_penalty=1.1,
+                num_ctx=1024,  # Reduced context window for faster processing
+                num_thread=4,  # Use multiple threads if available
+            )
+            logger.info("LLM loaded successfully with speed-optimized parameters")
         return self._llm
+    
+    @property
+    def embeddings(self):
+        """Get or load embeddings model"""
+        if self._embeddings is None:
+            if os.path.exists(self.embedding_file):
+                logger.info(f"Loading embeddings from pickle file: {self.embedding_file}")
+                with open(self.embedding_file, "rb") as f:
+                    self._embeddings = load(f)
+                logger.info(f"Embeddings loaded successfully")
+            else:
+                logger.info("Creating new embeddings model")
+                self._embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+                with open(self.embedding_file, "wb") as f:
+                    dump(self._embeddings, f)
+                logger.info(f"Embeddings saved to file: {self.embedding_file}")
+        return self._embeddings
     
     @property
     def db(self):
@@ -105,11 +145,15 @@ class Chatbot:
     @property
     def qa_chain(self):
         if self._qa_chain is None:
+            # Optimize retriever: use only 1 chunk for maximum speed
+            retriever = self.db.as_retriever(
+                search_kwargs={"k": 1}  # Only 1 chunk for fastest processing
+            )
             self._qa_chain = RetrievalQA.from_chain_type(
                 self.llm,
-                retriever=self.db.as_retriever(k=2),
+                retriever=retriever,
                 chain_type_kwargs={"prompt": self.PROMPT},
-                return_source_documents=True,
+                return_source_documents=False,  # Don't return source docs for speed
             )
         return self._qa_chain
     
@@ -123,14 +167,11 @@ class Chatbot:
         Returns:
         - FAISS: FAISS index containing chunked documents.
         """
-        # Load documents from CSV
-        if os.path.exists(self.embedding_file):
-            logger.info(f"Loading embeddings from pickle file: {self.embedding_file}")
-            with open(self.embedding_file, "rb") as f:
-                embeddings = load(f)
-            self.embeddings_saved = True
-            logger.info(f"Embeddings loaded successfully")
+        # Get embeddings (will load from cache if available)
+        embeddings = self.embeddings
         
+        # Load chunks if available
+        chunks = None
         if os.path.exists(self.chunks_file):
             logger.info(f"Loading chunks from pickle file: {self.chunks_file}")
             with open(self.chunks_file, "rb") as f:
@@ -138,31 +179,24 @@ class Chatbot:
             self.chunks_saved = True
             logger.info(f"Chunks loaded successfully")
         
-        if not self.embeddings_saved or not self.chunks_saved:
+        # If chunks don't exist, create them
+        if not self.chunks_saved:
             logger.info(f"Loading documents from CSV file: {self.csv_file}")
             loader = CSVLoader(file_path=self.csv_file)
             data = loader.load()
 
             # Chunk documents
-            if not self.chunks_saved:
-                text_splitter = RecursiveCharacterTextSplitter(chunk_size=128, chunk_overlap=50)
-                chunks = text_splitter.split_documents(data)
-                logger.info(f"Documents chunked successfully")
-                with open(self.chunks_file, "wb") as f:
-                    dump(chunks, f)
-                logger.info(f"Chunks saved to file: {self.chunks_file}")
-
-            # Create embeddings
-            if not self.embeddings_saved:
-                embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-                logger.info("Creating embeddings")
-                with open (self.embedding_file, "wb") as f:
-                    dump(embeddings, f)
-                logger.info(f"Embeddings saved to file: {self.embedding_file}")
+            text_splitter = RecursiveCharacterTextSplitter(chunk_size=128, chunk_overlap=50)
+            chunks = text_splitter.split_documents(data)
+            logger.info(f"Documents chunked successfully")
+            with open(self.chunks_file, "wb") as f:
+                dump(chunks, f)
+            logger.info(f"Chunks saved to file: {self.chunks_file}")
+        
         # Build FAISS index
         if os.path.exists(self.fass_index_file):
             logger.info(f"Loading FAISS index from file: {self.fass_index_file}")
-            db = FAISS.load_local(self.fass_index_file,embeddings=embeddings,allow_dangerous_deserialization=True)
+            db = FAISS.load_local(self.fass_index_file, embeddings=embeddings, allow_dangerous_deserialization=True)
             self.faiss_index_saved = True
             logger.info(f"FAISS index loaded successfully")
         else:
@@ -178,6 +212,19 @@ class Chatbot:
     
     def reset_conversation(self):
         self.chat_history = []
+    
+    def preload_components(self):
+        """Pre-initialize all components to avoid lazy loading delays"""
+        logger.info("Pre-loading chatbot components...")
+        # Trigger loading of all components
+        _ = self.llm  # Load LLM
+        _ = self.db  # Load database/FAISS index
+        _ = self.embeddings  # Load embeddings
+        _ = self.qa_chain  # Load QA chain
+        # Pre-create context-aware components
+        _ = self._get_history_aware_retriever()
+        _ = self._get_question_answer_chain()
+        logger.info("All chatbot components pre-loaded successfully")
 
     def get_chatbot_answer(self, user_input: str,require_context=False):
         """
@@ -203,38 +250,85 @@ class Chatbot:
         result = self.get_answer({"query": user_input})
         return result
     
-    def get_chatbot_answer_with_context(self,question):
-        retriever = self.db.as_retriever()
-        contextualize_q_system_prompt = """Given a chat history and the latest user question \
-        which might reference context in the chat history, formulate a standalone question \
-        which can be understood without the chat history. Do NOT answer the question, \
-        just reformulate it if needed and otherwise return it as is."""
-        contextualize_q_prompt = ChatPromptTemplate.from_messages(
-            [
-                ("system", contextualize_q_system_prompt),
-                MessagesPlaceholder("chat_history"),
-                ("human", "{input}"),
-            ]
-        )
-        history_aware_retriever = create_history_aware_retriever(
-        self.llm, retriever, contextualize_q_prompt)
-        qa_system_prompt = """
-        You are a clinical bot that explains medical jargons in simple words. Answer the given questions based on your knowledge and given context.\
-        {context} 
-        You are allowed to rephrase the answer based on the context. Explain it so that the normal person can understand it.
-        """
-        qa_prompt = ChatPromptTemplate.from_messages(
-            [
-                ("system", qa_system_prompt),
-                MessagesPlaceholder("chat_history"),
-                ("human", "{input}"),
-            ]
-        )
-        question_answer_chain = create_stuff_documents_chain(self.llm, qa_prompt)
-        rag_chain = create_retrieval_chain(history_aware_retriever, question_answer_chain)
+    def _get_contextualize_q_prompt(self):
+        """Get or create contextualize question prompt (cached)"""
+        if self._contextualize_q_prompt is None:
+            # Shorter prompt for faster processing
+            contextualize_q_system_prompt = """Reformulate the question to be standalone. Don't answer, just reformulate."""
+            self._contextualize_q_prompt = ChatPromptTemplate.from_messages(
+                [
+                    ("system", contextualize_q_system_prompt),
+                    MessagesPlaceholder("chat_history"),
+                    ("human", "{input}"),
+                ]
+            )
+        return self._contextualize_q_prompt
+    
+    def _get_qa_prompt(self):
+        """Get or create QA prompt (cached)"""
+        if self._qa_prompt is None:
+            # Shorter prompt for faster processing
+            qa_system_prompt = """Explain medical terms simply. Use context: {context}"""
+            self._qa_prompt = ChatPromptTemplate.from_messages(
+                [
+                    ("system", qa_system_prompt),
+                    MessagesPlaceholder("chat_history"),
+                    ("human", "{input}"),
+                ]
+            )
+        return self._qa_prompt
+    
+    def _get_history_aware_retriever(self):
+        """Get or create history-aware retriever (cached) - kept for backward compatibility"""
+        if self._history_aware_retriever is None:
+            # Use only 1 chunk for speed
+            retriever = self.db.as_retriever(search_kwargs={"k": 1})
+            contextualize_q_prompt = self._get_contextualize_q_prompt()
+            self._history_aware_retriever = create_history_aware_retriever(
+                self.llm, retriever, contextualize_q_prompt
+            )
+        return self._history_aware_retriever
+    
+    def _get_question_answer_chain(self):
+        """Get or create question answer chain (cached)"""
+        if self._question_answer_chain is None:
+            qa_prompt = self._get_qa_prompt()
+            self._question_answer_chain = create_stuff_documents_chain(self.llm, qa_prompt)
+        return self._question_answer_chain
+    
+    def get_chatbot_answer_with_context(self, question):
+        """Get chatbot answer with conversation context - FAST PATH for 2-5 second responses"""
+        # FAST PATH: Use direct retrieval instead of history-aware (saves 1 LLM call)
+        # This makes only ONE LLM call instead of two, significantly faster
         
-
-        ai_msg_1 = rag_chain.invoke({"input": question, "chat_history": self.chat_history})
-        self.chat_history.extend([HumanMessage(content=question), ai_msg_1["answer"]])
-        return ai_msg_1["answer"]
+        # Get relevant context directly (fast vector search) - limit to 200 chars
+        retriever = self.db.as_retriever(search_kwargs={"k": 1})  # Only 1 chunk for speed
+        docs = retriever.get_relevant_documents(question)
+        context = ""
+        if docs:
+            context = docs[0].page_content[:200]  # Limit context to 200 chars
+        
+        # Build prompt with minimal history (last 2 exchanges only, max 100 chars each)
+        recent_history = self.chat_history[-4:] if len(self.chat_history) > 4 else self.chat_history
+        history_text = ""
+        if recent_history:
+            for msg in recent_history[-4:]:  # Only last 4 messages
+                if isinstance(msg, HumanMessage):
+                    history_text += f"Q: {msg.content[:80]}\n"  # Limit to 80 chars
+                elif isinstance(msg, AIMessage):
+                    history_text += f"A: {msg.content[:80]}\n"  # Limit to 80 chars
+        
+        # Ultra-compact prompt for fastest processing
+        if context:
+            prompt = f"Context: {context}\n\n{history_text}Q: {question}\nA:"
+        else:
+            prompt = f"{history_text}Q: {question}\nA:"
+        
+        # Single LLM call (much faster than history-aware retriever)
+        response = self.llm.invoke(prompt)
+        
+        # Update chat history
+        self.chat_history.extend([HumanMessage(content=question), AIMessage(content=response)])
+        
+        return response
     

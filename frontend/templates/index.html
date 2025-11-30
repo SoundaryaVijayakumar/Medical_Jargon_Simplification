@@ -3,14 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MediClare - Simplifying Healthcare</title>
+    <title>MedExplain - Simplifying Healthcare</title>
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/5.0.0-alpha1/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css">
     <style>
         body, html {
             margin: 0;
-            font-family: 'Arial', sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
             background: #f4f4f4;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
         }
 
         /* Navigation Bar Styles */
@@ -41,20 +43,39 @@
             background: url("{{ url_for('static', filename='img/hero-bg.jpg') }}") no-repeat center center/cover;
             height: 95vh;
             display: flex;
-            align-items: start;
-            justify-content: flex-start;
-            padding-left: 100px;
-            padding-top: 20px;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            position: relative;
         }
 
         .welcome-note {
-            background-color: #0056b3;
-            padding: 20px;
-            border-radius: 8px;
+            background: linear-gradient(135deg, #0056b3 0%, #004085 100%);
+            padding: 35px 40px;
+            border-radius: 12px;
             width: 600px;
             font-size: 24px;
             color: #ffffff;
-            margin-top: 80px;
+            box-shadow: 0 8px 24px rgba(0, 86, 179, 0.3);
+            backdrop-filter: blur(10px);
+            position: absolute;
+            top: 18%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+        }
+
+        .welcome-note h1 {
+            margin-bottom: 10px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .welcome-note p {
+            margin: 0;
+            font-size: 18px;
+            opacity: 0.95;
+            font-weight: 400;
         }
 
         /* Services Section Styles */
@@ -65,66 +86,122 @@
             display: flex;
             justify-content: center;
             padding: 0 5%;
+            gap: 25px;
+            z-index: 5;
         }
 
         .service-box {
-            background: #ffffff;
-            padding: 30px; /* Reduced padding for better text fit */
-            border-radius: 15px;
-            box-shadow: 0 4px 8px rgba(0, 123, 255, 0.6); /* Blue shadow for visual emphasis */
-            transition: all 0.3s ease;
-            margin: 10px;
-            width: 22%; /* Adjusted width for better text fit */
+            background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
+            padding: 40px 30px;
+            border-radius: 20px;
+            box-shadow: 0 8px 24px rgba(0, 123, 255, 0.15),
+                        0 2px 8px rgba(0, 0, 0, 0.08);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            margin: 0;
+            width: 22%;
             text-align: center;
-            height: 320px; /* Adjust height to prevent overflow */
+            min-height: 360px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            border: 1px solid rgba(0, 123, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .service-box::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #007bff, #0056b3);
+            transform: scaleX(0);
+            transition: transform 0.4s ease;
+        }
+
+        .service-box:hover::before {
+            transform: scaleX(1);
         }
 
         .service-box:hover {
-            box-shadow: 0 6px 12px rgba(0, 123, 255, 0.8); /* Darker blue shadow on hover for a dynamic effect */
-            transform: translateY(-5px);
+            box-shadow: 0 16px 40px rgba(0, 123, 255, 0.25),
+                        0 4px 12px rgba(0, 0, 0, 0.12);
+            transform: translateY(-8px) scale(1.02);
+            border-color: rgba(0, 123, 255, 0.3);
         }
 
         .service-box h1 {
-            font-size: 25px; /* Adjusted font size to ensure text fits in one line */
+            font-size: 24px;
+            font-weight: 700;
             color: #0056b3;
-            margin-bottom: 10px; /* Reduced space below heading */
+            margin-bottom: 15px;
+            letter-spacing: -0.5px;
+            line-height: 1.3;
         }
 
         .service-box p {
-            font-size: 17px; /* Adjusted font size for paragraph to ensure text fit */
-            color: #666;
-            margin-bottom: 20px; 
-            margin-top: 10px;/* Added margin for spacing */
+            font-size: 15px;
+            color: #6c757d;
+            margin-bottom: 25px;
+            margin-top: 0;
+            line-height: 1.6;
+            flex-grow: 1;
         }
 
         .service-box a {
-            color: #007bff;
+            color: #ffffff;
             text-decoration: none;
-            font-weight: bold;
-            border: 1px solid #007bff;
-            padding: 10px 25px; /* Adjust button padding for aesthetics */
-            border-radius: 5px;
-            margin-top: 10px; /* Adds additional space above the button */
-            display: inline-block; 
-            transition: background-color 0.3s, color 0.3s;
+            font-weight: 600;
+            font-size: 14px;
+            background: linear-gradient(135deg, #007bff 0%, #0056b3 100%);
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            margin-top: auto;
+            display: inline-block;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0, 123, 255, 0.3);
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
         }
 
         .service-box a:hover {
-            background-color: #007bff;
+            background: linear-gradient(135deg, #0056b3 0%, #004085 100%);
+            box-shadow: 0 6px 20px rgba(0, 123, 255, 0.4);
+            transform: translateY(-2px);
             color: #ffffff;
         }
 
         .service-icon {
-            font-size: 50px; /* Icon size to stand out */
-            margin-bottom: 15px;
+            font-size: 56px;
+            margin-bottom: 20px;
             color: #007bff;
+            display: inline-block;
+            padding: 20px;
+            background: linear-gradient(135deg, rgba(0, 123, 255, 0.1) 0%, rgba(0, 86, 179, 0.05) 100%);
+            border-radius: 16px;
+            transition: all 0.4s ease;
+            position: relative;
+        }
+
+        .service-box:hover .service-icon {
+            transform: scale(1.1) rotate(5deg);
+            background: linear-gradient(135deg, rgba(0, 123, 255, 0.2) 0%, rgba(0, 86, 179, 0.1) 100%);
+        }
+
+        /* Hide Expert Review card and header link */
+        .expert-review-card,
+        .expert-review-nav {
+            display: none !important;
         }
     </style>
 </head>
 <body>
     <nav class="navbar navbar-expand-lg navbar-custom">
         <div class="container-fluid">
-            <a class="navbar-brand" href="/">MediClare</a>
+            <a class="navbar-brand" href="/">MedExplain</a>
             <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
@@ -136,7 +213,7 @@
                     <li class="nav-item">
                         <a class="nav-link" href="/reports">Report</a>
                     </li>
-                    <li class="nav-item">
+                    <li class="nav-item expert-review-nav">
                         <a class="nav-link" href="/jargon">Expert Review</a>
                     </li>
                     <li class="nav-item">
@@ -152,7 +229,7 @@
 
     <div class="hero">
         <div class="welcome-note">
-            <h1>Welcome to MediClare</h1>
+            <h1>Welcome to MedExplain</h1>
             <p>Turning Medical Jargons into Everyday Language.</p>
         </div>
     </div>
@@ -170,7 +247,7 @@
             <p>Enter medical text to get a simplified explanation.</p>
             <a href="/text">Visit Service</a>
         </div>
-        <div class="service-box">
+        <div class="service-box expert-review-card">
             <i class="fas fa-user-md service-icon"></i>
             <h1>Expert Review</h1>
             <p>Review and approve or edit the generated text.</p>

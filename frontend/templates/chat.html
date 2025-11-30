@@ -107,6 +107,9 @@
             cursor: pointer;
             transition: 0.4s;
         }
+        #speak-icon {
+            display: none;
+        }
         .typing-indicator {
             color: #6c757d;
             font-style: italic;
@@ -129,7 +132,7 @@
 <body>
     <nav class="navbar navbar-expand-lg navbar-custom">
         <div class="container-fluid">
-            <a class="navbar-brand" href="/">MediClare</a>
+            <a class="navbar-brand" href="/">MedExplain</a>
             <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
@@ -185,9 +188,32 @@
             chatContainer.scrollTop = chatContainer.scrollHeight;
         }
 
+        let isNavigating = false;
+
+        // Track navigation to prevent showing errors when leaving the page
+        document.addEventListener('beforeunload', function() {
+            isNavigating = true;
+        });
+
+        // Also track when links are clicked
+        document.querySelectorAll('a').forEach(link => {
+            link.addEventListener('click', function() {
+                isNavigating = true;
+            });
+        });
+
         async function sendMessage(message) {
+            // Don't send message if already navigating
+            if (isNavigating) {
+                return;
+            }
+
             try {
-                document.getElementById('typing-indicator').style.display = 'block';
+                const typingIndicator = document.getElementById('typing-indicator');
+                if (typingIndicator && !isNavigating) {
+                    typingIndicator.style.display = 'block';
+                }
+                
                 const response = await fetch('/chat-interaction/', {
                     method: 'POST',
                     headers: {
@@ -196,6 +222,11 @@
                     body: JSON.stringify({ message }),
                 });
 
+                // Check again if navigating (might have started during fetch)
+                if (isNavigating) {
+                    return;
+                }
+
                 if (!response.ok) {
                     throw new Error('Network response was not ok');
                 }
@@ -203,14 +234,42 @@
                 const responseData = await response.json();
                 const botResponse = responseData.response;
 
-                document.getElementById('typing-indicator').style.display = 'none';
+                // Final check before updating UI
+                if (isNavigating) {
+                    return;
+                }
+
+                if (typingIndicator) {
+                    typingIndicator.style.display = 'none';
+                }
 
                 addMessage(message, 'user-message');
                 addMessage(botResponse, 'bot-message');
             } catch (error) {
-                console.error('Error:', error);
-                alert('Error: ' + error.message);
-                document.getElementById('typing-indicator').style.display = 'none';
+                // Don't show alert if:
+                // 1. User is navigating away (isNavigating is true)
+                // 2. Error is due to fetch being cancelled/aborted
+                // 3. Error is a network error that happens during navigation
+                const isNavigationError = isNavigating || 
+                                         error.name === 'AbortError' || 
+                                         error.message === 'Failed to fetch' ||
+                                         error.message.includes('aborted');
+                
+                if (!isNavigationError) {
+                    console.error('Error:', error);
+                    alert('Error: ' + error.message);
+                } else {
+                    // Silently handle navigation errors (expected behavior)
+                    console.log('Request cancelled due to navigation');
+                }
+                
+                // Only update UI if still on page
+                if (!isNavigating) {
+                    const typingIndicator = document.getElementById('typing-indicator');
+                    if (typingIndicator) {
+                        typingIndicator.style.display = 'none';
+                    }
+                }
             }
         }
 
@@ -244,8 +303,11 @@
                 };
             } catch (error) {
                 console.error('Error:', error);
-                alert('Error: ' + error.message);
-                document.getElementById('speak-icon').style.pointerEvents = 'auto';  // Re-enable in case of error
+                // Only show alert if we're still on the page
+                if (!isNavigating) {
+                    alert('Error: ' + error.message);
+                    document.getElementById('speak-icon').style.pointerEvents = 'auto';  // Re-enable in case of error
+                }
             }
         }
 
